@@ -31,3 +31,19 @@ let createCalls=0;folder.createFile=blob=>{createCalls++;if(createCalls===2)thro
 const quotaError=new Error('Drive storage quota exceeded');assert.equal(c.deliveryDriveError_(quotaError,email,'เพิ่มรูป'),quotaError,'quota is not misreported as a folder sharing problem');
 const help=c.getDeliveryUploadHelp();assert.equal(help.email,email);assert.equal(help.folderUrl,'https://drive.google.com/drive/folders/shared-folder');c.ScriptApp={AuthMode:{FULL:'FULL'},AuthorizationStatus:{REQUIRED:'REQUIRED'},getAuthorizationInfo:()=>({getAuthorizationStatus:()=> 'REQUIRED',getAuthorizationUrl:()=> 'https://script.google.com/authorize-test'})};assert.equal(c.getDeliveryUploadHelp().authorizationUrl,'https://script.google.com/authorize-test');const validSession=c.accountSession_;c.accountSession_=()=>{throw Error('AUTH_REQUIRED');};assert.throws(()=>c.getDeliveryUploadHelp(),/AUTH_REQUIRED/);c.accountSession_=validSession;assert.equal(help.authorizationUrl,'');c.ScriptApp={AuthMode:{FULL:'full'},AuthorizationStatus:{REQUIRED:'required'},getAuthorizationInfo:()=>({getAuthorizationStatus:()=> 'required',getAuthorizationUrl:()=> 'https://script.google.com/reauthorize-test'})};assert.equal(c.getDeliveryUploadHelp().authorizationUrl,'https://script.google.com/reauthorize-test');const session=c.accountSession_;c.accountSession_=()=>{throw Error('AUTH_REQUIRED');};assert.throws(()=>c.getDeliveryUploadHelp('expired'),/AUTH_REQUIRED/);c.accountSession_=session;
 const successfulRetry=c.completeContractorWork(nextInput,permissionRequest),afterRestoredFiles=files.length;c.completeContractorWork(nextInput,permissionRequest);assert.equal(files.length,afterRestoredFiles,'retry after granting access must not create duplicate photos');assert.equal(successfulRetry.id,nextInput.recordId);assert.equal(sheets.get('ContractorWork').rows.length,beforeDeniedLedger+1);assert.equal(sheets.get('DATA').rows[2][13],'ส่งมอบงาน');console.log('PASS Drive read/write denial identifies actual Google account, no false delivery, partial-photo cleanup, permission help/auth URL, restored-access retry and no duplicate delivery');
+
+// Demolition jobs saved without PEA must remain deliverable and inspectable by record ID.
+c.accountSession_=()=>({role:'admin'});
+for(const type of ['wbs','patrol']){
+ const id='demolition-'+type+'-12345',scope=type==='wbs'?{wbs:'WBS-A'}:{patrolJob:'Patrol 05'};
+ c.savePatrol({...scope,pea:'',pole:'A/1',jobType:'รื้อถอน',surveyDate:'2026-10-08',latlong:'12.5,99.8'},id);
+ const noPea={...input,recordId:id},request='delivery-'+type+'-demolition-12345';
+ const delivered=c.completeContractorWork(noPea,request),count=files.length;c.completeContractorWork(noPea,request);assert.equal(files.length,count);assert.equal(delivered.id,id);assert.ok(files.at(-1).name.startsWith('รื้อถอน-A_1_ปฏิบัติ2_'));
+ c.saveInspection({recordId:id,verdict:'ไม่ผ่าน',photo1:'',photo2:'',comment:'แก้ไข'},'inspection-'+type+'-fail-12345');
+ c.completeContractorWork(noPea,'redelivery-'+type+'-demolition-12345');
+ c.saveInspection({recordId:id,verdict:'ผ่าน',photo1:'',photo2:''},'inspection-'+type+'-pass-12345');
+ const row=sheets.get('DATA').rows.find(r=>r[0]===id);assert.equal(row[6],'');assert.equal(row[13],'ผ่าน');
+ row[10]='ปรับปรุง';const countBefore=files.length;assert.throws(()=>c.completeContractorWork(noPea,'invalid-'+type+'-demolition-12345'),/ระบุ PEA/);assert.throws(()=>c.saveInspection({recordId:id,verdict:'ผ่าน',photo1:'',photo2:''},'invalid-review-'+type+'-12345'),/ระบุ PEA/);assert.equal(files.length,countBefore);row[10]='รื้อถอน';
+ const access=c.canAccessWork_;c.canAccessWork_=()=>false;assert.throws(()=>c.completeContractorWork(noPea,'denied-'+type+'-demolition-12345'),/ไม่มีสิทธิ์/);c.canAccessWork_=access;
+}
+console.log('PASS WBS/Patrol demolition without PEA: delivery, safe filenames, retry, failed inspection, redelivery and passing inspection; other jobs and access remain validated');

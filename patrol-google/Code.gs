@@ -280,7 +280,7 @@ function completeContractorWork(input,requestId,token){
   const index=rows.findIndex(row=>String(row[0])===input.recordId);
   if(index<0||rows[index][53])throw new Error('ไม่พบงานสำรวจ หรือรายการถูกลบแล้ว กรุณาโหลดข้อมูลใหม่');
   if(rows.filter(row=>String(row[0])===input.recordId).length!==1)throw new Error('Record ID ซ้ำใน DATA กรุณาให้ผู้ดูแลตรวจสอบ');
-  const work=readRow_(rows[index]);if(!canAccessWork_(scopedAccount,work))throw new Error('ไม่มีสิทธิ์ทำงานประเภทนี้');if((!work.wbs.trim()&&!work.patrolJob.trim())||!work.pea.trim())throw new Error('งานนี้ต้องมี WBS หรืองาน Patrol และ PEA');
+  const work=readRow_(rows[index]);if(!canAccessWork_(scopedAccount,work))throw new Error('ไม่มีสิทธิ์ทำงานประเภทนี้');if(!work.wbs.trim()&&!work.patrolJob.trim())throw new Error('งานนี้ต้องมี WBS หรืองาน Patrol');if(work.jobType.trim()!=='รื้อถอน'&&!work.pea.trim())throw new Error('งานนี้ต้องระบุ PEA ยกเว้นงานประเภท รื้อถอน');
   const sheet=workSheet_(true),previous=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,WORK_HEADERS_.length).getValues():[];
   const duplicate=previous.find(row=>String(row[7])===requestId);
   if(duplicate){
@@ -290,7 +290,7 @@ function completeContractorWork(input,requestId,token){
   if(previous.some(row=>String(row[0])===input.recordId)&&(inspectionMap_().get(input.recordId)||{}).verdict!=='ไม่ผ่าน')throw new Error('งานนี้ส่งมอบแล้ว ส่งแก้ไขได้เฉพาะงานตรวจไม่ผ่าน');
   const folderId=PropertiesService.getScriptProperties().getProperty('PHOTO_FOLDER_ID');if(!folderId)throw new Error('ผู้ดูแลต้องตั้ง PHOTO_FOLDER_ID และแชร์โฟลเดอร์ให้ผู้รับจ้าง');
   let folder;try{folder=DriveApp.getFolderById(folderId);}catch(error){throw deliveryDriveError_(error,email,'เปิดโฟลเดอร์');}const urls=[];
-  const label=work.pea.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_').slice(0,100);
+  const label=(work.pea.trim()||'รื้อถอน-'+(work.pole.trim()||work.id)).replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_').slice(0,100);
   [photos.before,photos.after].forEach((image,i)=>{
    const blob=Utilities.newBlob(Utilities.base64Decode(image.split(',')[1]),'image/jpeg',label+'_ปฏิบัติ'+(i+1)+'_'+requestId+'.jpg');
    try{const file=folder.createFile(blob);created.push(file);urls.push(file.getUrl());}catch(error){throw deliveryDriveError_(error,email,'เพิ่มรูปปฏิบัติงาน '+(i+1)+' ');}
@@ -359,7 +359,7 @@ function saveInspection(input,requestId,token){
   const index=rows.findIndex(row=>String(row[0])===input.recordId);
   if(index<0||rows[index][53])throw new Error('ไม่พบงานสำรวจ หรือรายการถูกลบแล้ว กรุณาโหลดข้อมูลใหม่');
   if(rows.filter(row=>String(row[0])===input.recordId).length!==1)throw new Error('Record ID ซ้ำใน DATA กรุณาให้ผู้ดูแลตรวจสอบ');
-  const work=readRow_(rows[index]);if((!work.wbs.trim()&&!work.patrolJob.trim())||!work.pea.trim())throw new Error('งานนี้ต้องมี WBS หรืองาน Patrol และ PEA');
+  const work=readRow_(rows[index]);if(!work.wbs.trim()&&!work.patrolJob.trim())throw new Error('งานนี้ต้องมี WBS หรืองาน Patrol');if(work.jobType.trim()!=='รื้อถอน'&&!work.pea.trim())throw new Error('งานนี้ต้องระบุ PEA ยกเว้นงานประเภท รื้อถอน');
   const sheet=inspectionSheet_(true),previous=sheet.getLastRow()>1?sheet.getRange(2,1,sheet.getLastRow()-1,INSPECT_HEADERS_.length).getValues():[];
   const duplicate=previous.find(row=>String(row[7])===requestId);
   if(duplicate){
@@ -368,7 +368,7 @@ function saveInspection(input,requestId,token){
   }
   const folderId=PropertiesService.getScriptProperties().getProperty('PHOTO_FOLDER_ID');if((photos.before||photos.after)&&!folderId)throw new Error('ผู้ดูแลต้องตั้ง PHOTO_FOLDER_ID และแชร์โฟลเดอร์ให้ช่างผู้ควบคุมงาน');
   const folder=(photos.before||photos.after)?DriveApp.getFolderById(folderId):null,urls=[];
-  const label=work.pea.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_').slice(0,100);
+  const label=(work.pea.trim()||'รื้อถอน-'+(work.pole.trim()||work.id)).replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_').slice(0,100);
   [photos.before,photos.after].forEach((image,i)=>{if(!image){urls.push('');return;}
    const blob=Utilities.newBlob(Utilities.base64Decode(image.split(',')[1]),'image/jpeg',label+'_ตรวจรับ'+(i+1)+'_'+requestId+'.jpg');
    const file=folder.createFile(blob);created.push(file);urls.push(file.getUrl());
