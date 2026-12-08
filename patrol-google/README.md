@@ -271,3 +271,10 @@ APK รุ่นปัจจุบันเปิดเว็บด้วย Chr
 - หมุดเครื่องอื่นไม่ถูกทำให้จางหรือล็อกเพราะมี TR เดิมค้างอยู่; ช่อง WBS/TR หมุดที่เลือก และปุ่มเสร็จสิ้นการสำรวจปรับตามเครื่องใหม่
 - ระหว่างบันทึกงานหรือบันทึกสถานะเสร็จ จะไม่สลับเครื่องจากการแตะหมุด
 - อัปเดตเฉพาะ `Index.html` แล้วอัปเดต Deployment เดิม ตรวจสอบด้วย `node patrol-google/check-survey-tr-map.cjs` และ `node patrol-google/check-nearby-transformer.cjs`
+
+### ซูมรูปแผนที่หน้างานด้วยสองนิ้วบนมือถือ
+
+- หน้ารูปแผนที่ WBS (`fieldMapImageHost`) จัดการ pinch-to-zoom ภายในรูปและเลื่อนด้วยนิ้วเดียวเอง ทั้งมุมมองปกติและเต็มจอ ระดับซูมจำกัด 1–8 เท่า
+- ป้องกัน native page pinch/gesture และ scroll chaining บริเวณภาพและหน้าต่างแผนที่ โดยยังแตะเลือกเสาได้ตามเดิม; ระหว่างลากหรือซูมจะไม่นับเป็นการแตะเสา
+- ยังคงจุดกึ่งกลางและซูมเมื่อเปิด/ปิดเต็มจอ ไม่เปิดแท็บหรือใช้ native Fullscreen API; ท่าทางถูกยกเลิกแล้วเริ่มใหม่ได้
+- อัปเดตเฉพาะ `Index.html` และ Deployment เดิม ตรวจสอบด้วย `node patrol-google/check-field-survey-map.cjs` (ท่าทางสัมผัสผ่าน CDP บน Chromium จำลอง Pixel/iPhone ไม่ใช่การทดสอบ Safari หรือเครื่องจริง), `node patrol-google/check-map-pole-editor.cjs`, `node patrol-google/check-map-text-browser.cjs`
