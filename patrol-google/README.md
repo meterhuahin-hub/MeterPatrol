@@ -264,3 +264,10 @@ APK รุ่นปัจจุบันเปิดเว็บด้วย Chr
 - แสดงเหตุผลแยกจากสถานะเตรียมรูปเมื่อปุ่มส่งมอบถูกปิด เพราะข้อมูลจำเป็นไม่ครบ
 - **ต้องอัปเดตทั้ง `Index.html` และ `Code.gs` แล้วสร้างเวอร์ชันใหม่ใน Deployment เดิม** เพื่อให้เงื่อนไขฝั่งหน้าเว็บและเซิร์ฟเวอร์ตรงกัน
 - ตรวจสอบ: `node patrol-google/test-contractor.cjs`, `node patrol-google/check-demolition-delivery.cjs`, `node patrol-google/check-job-photo-pickers.cjs`, `node patrol-google/check-delivery-drive-access.cjs` (จำลอง Google APIs ไม่ส่งงานจริง)
+
+### เปลี่ยนหม้อแปลงจากแผนที่หลังกลับหน้าบันทึก WBS
+
+- เมื่อกลับจากแผนที่เสาหรือหน้ากรอกเสา สามารถแตะหมุดหม้อแปลงเครื่องอื่นเพื่อเลือก TR และเปิดแผนที่ของเครื่องนั้นได้ทันที
+- หมุดเครื่องอื่นไม่ถูกทำให้จางหรือล็อกเพราะมี TR เดิมค้างอยู่; ช่อง WBS/TR หมุดที่เลือก และปุ่มเสร็จสิ้นการสำรวจปรับตามเครื่องใหม่
+- ระหว่างบันทึกงานหรือบันทึกสถานะเสร็จ จะไม่สลับเครื่องจากการแตะหมุด
+- อัปเดตเฉพาะ `Index.html` แล้วอัปเดต Deployment เดิม ตรวจสอบด้วย `node patrol-google/check-survey-tr-map.cjs` และ `node patrol-google/check-nearby-transformer.cjs`
