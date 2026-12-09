@@ -10,4 +10,5 @@ export function readSession(cookieHeader,now=Date.now()){
   const want=Buffer.from(mac(data)),got=Buffer.from(sig);if(want.length!==got.length||!crypto.timingSafeEqual(want,got))return null;
   try{const v=JSON.parse(Buffer.from(data,'base64url').toString('utf8'));return v.e&&v.x>now?{email:v.e}:null;}catch{return null;}
 }
+export const clearedSessionCookie=`${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 export const sessionCookie=(token)=>`${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MAX_AGE_S}`;

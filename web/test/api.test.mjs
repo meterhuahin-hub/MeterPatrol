@@ -61,3 +61,23 @@ test('rpc rejects a malformed body',async()=>{
 test('config exposes only the public client id',async()=>{
   const r=res();await config({method:'GET',headers:{}},r);assert.deepEqual(r.body,{googleClientId:'client.apps.googleusercontent.com'});
 });
+test('Google sign-in fails closed when GOOGLE_CLIENT_ID is missing',async()=>{
+  const saved=process.env.GOOGLE_CLIENT_ID;delete process.env.GOOGLE_CLIENT_ID;
+  try{const r=res();await makeGoogleHandler({verify:async()=>({email:'a@x.com',email_verified:true})})(req({credential:'good'}),r);
+    assert.equal(r.statusCode,500);assert.equal(r.headers['set-cookie'],undefined);}finally{process.env.GOOGLE_CLIENT_ID=saved;}
+});
+test('a Google account outside ALLOWED_EMAILS is signed out so another account can be chosen',async()=>{
+  const h=makeRpcHandler({fetch:async()=>new Response(JSON.stringify({ok:false,error:'บัญชีนี้ไม่ได้รับอนุญาต กรุณาตรวจ ALLOWED_EMAILS และตั้ง Execute as: User accessing the web app'}),{headers:{'content-type':'application/json'}})});
+  const r=res();await h(req({method:'getLoginInfo',args:[]},'mp_google='+signSession('p@gmail.com')),r);
+  assert.equal(r.statusCode,401);assert.equal(r.body.error,'GOOGLE_ACCOUNT_NOT_ALLOWED');assert.match(r.body.message,/p@gmail.com/);
+  assert.ok(r.headers['set-cookie'].includes('Max-Age=0'),'cookie cleared');
+});
+test('replies too large for Vercel come back as a named error instead of failing',async()=>{
+  const big='x'.repeat(4500000);
+  const r=res();await makeRpcHandler({fetch:async()=>new Response(JSON.stringify({ok:true,result:[big]}),{headers:{'content-type':'application/json'}})})(req({method:'getWorkPhotos',args:['r','before','t']},'mp_google='+signSession('a@x.com')),r);
+  assert.equal(r.statusCode,200);assert.deepEqual(r.body,{ok:false,error:'RESPONSE_TOO_LARGE'});
+});
+test('the bridge request declares UTF-8 so Thai arguments keep their signature',async()=>{
+  let sent;await makeRpcHandler({fetch:async(u,i)=>{sent=i;return new Response('{"ok":true,"result":1}',{headers:{'content-type':'application/json'}});}})(req({method:'listPatrol',args:['ก']},'mp_google='+signSession('a@x.com')),res());
+  assert.equal(sent.headers['content-type'],'application/json; charset=utf-8');
+});

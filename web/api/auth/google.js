@@ -5,6 +5,7 @@ const verifyWithGoogle=async(idToken)=>(await client.verifyIdToken({idToken,audi
 export function makeGoogleHandler({verify=verifyWithGoogle}={}){
   return async function handler(req,res){
     if(req.method!=='POST')return res.status(405).json({error:'POST only'});
+    if(!process.env.GOOGLE_CLIENT_ID)return res.status(500).json({error:'ยังไม่ได้ตั้ง GOOGLE_CLIENT_ID ใน Vercel'});
     const credential=req.body&&req.body.credential;
     try{
       if(typeof credential!=='string'||!credential)throw new Error('missing');
