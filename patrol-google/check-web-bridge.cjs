@@ -1,0 +1,40 @@
+const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{chromium,devices}=require('playwright');
+(async()=>{const {buildHtml}=await import(path.join(__dirname,'../web/build.mjs'));const html=buildHtml(),gate=fs.readFileSync(path.join(__dirname,'../web/src/google-gate.js'),'utf8');
+assert.ok(html.indexOf('window.MP_WEB=true')<html.indexOf('function rpc('),'web flag is set before the app script');
+const browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium'});try{
+ const context=await browser.newContext(devices['iPhone 13']),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const state={signedIn:false,calls:[],authPosts:[],next:{}};
+ const user={di:'a1',name:'Test',position:'Admin',role:'admin',active:true,workTypes:['wbs','patrol'],electricityOffice:'กฟส.หห.'};
+ await context.route('https://web.test/',r=>r.fulfill({contentType:'text/html',body:html}));
+ await context.route('https://web.test/google-gate.js',r=>r.fulfill({contentType:'text/javascript',body:gate}));
+ await context.route(/tile\.openstreetmap/,r=>r.abort());
+ await context.route('https://web.test/api/config',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({googleClientId:'cid'})}));
+ await context.route('https://accounts.google.com/gsi/client',r=>r.fulfill({contentType:'text/javascript',body:"window.google=window.google||{};google.accounts={id:{initialize(o){window.gisOptions=o;},renderButton(el){const b=document.createElement('button');b.id='fakeGoogleButton';b.textContent='Google';b.onclick=()=>gisOptions.callback({credential:'cred'});el.append(b);},prompt(){}}};"}));
+ await context.route('https://web.test/api/auth/google',async r=>{state.authPosts.push(r.request().postDataJSON());state.signedIn=true;await r.fulfill({contentType:'application/json',body:'{"email":"a@x.com"}'});});
+ await context.route('https://web.test/api/rpc',async r=>{const body=r.request().postDataJSON();state.calls.push(body);
+  if(!state.signedIn)return r.fulfill({status:401,contentType:'application/json',body:'{"ok":false,"error":"GOOGLE_SIGNIN_REQUIRED"}'});
+  const forced=state.next[body.method];if(forced){delete state.next[body.method];return r.fulfill(forced);}
+  let result=[];if(body.method==='getLoginInfo')result={email:'a@x.com',canBootstrap:false};if(body.method==='getAccountSession')result=user;if(body.method==='listElectricityOffices')result=['กฟส.หห.'];
+  return r.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,result})});});
+ await page.addInitScript(()=>sessionStorage.setItem('patrol-di-session','t'));
+ await page.goto('https://web.test/');
+ // First contact without a Google session shows the Google gate, then the app starts after sign-in.
+ await page.waitForSelector('#fakeGoogleButton',{timeout:10000});assert.equal(await page.isVisible('#mpGoogleGate'),true);
+ assert.deepEqual(state.calls[0],{method:'getLoginInfo',args:[]},'public methods carry no token');
+ await page.click('#fakeGoogleButton');await page.waitForFunction(()=>!document.getElementById('appShell').hidden,null,{timeout:10000});
+ assert.deepEqual(state.authPosts,[{credential:'cred'}]);assert.equal(await page.isVisible('#mpGoogleGate'),false);
+ const withToken=state.calls.find(c=>c.method==='getAccountSession');assert.equal(withToken.args.at(-1),'t','token stays the last argument');
+ // Google session expires mid-work: the gate covers the page, typed data survives, and the call completes after sign-in.
+ await page.evaluate(()=>{navigate('survey');window.marker=42;});await page.evaluate(()=>{document.getElementById('pea').value='0012345678';});state.signedIn=false;
+ const pending=page.evaluate(()=>rpc('listElectricityOffices').then(v=>v.join()));await page.waitForSelector('#fakeGoogleButton');
+ assert.equal(await page.evaluate(()=>document.getElementById('pea').value),'0012345678');await page.click('#fakeGoogleButton');assert.equal(await pending,'กฟส.หห.');
+ assert.equal(await page.evaluate(()=>window.marker),42,'no page reload');assert.equal(await page.evaluate(()=>document.getElementById('pea').value),'0012345678');
+ // App-login expiry still opens the DI login, as with google.script.run.
+ state.next.listElectricityOffices={contentType:'application/json',body:JSON.stringify({ok:false,error:'AUTH_REQUIRED: กรุณาเข้าสู่ระบบใหม่'})};
+ assert.match(await page.evaluate(()=>rpc('listElectricityOffices').then(()=>'ok',e=>e.message)),/AUTH_REQUIRED/);await page.waitForFunction(()=>!document.getElementById('loginGate').hidden);
+ // Oversized uploads (ours or Vercel's 413) explain themselves in Thai.
+ state.next.listElectricityOffices={status:413,contentType:'text/plain',body:'Request Entity Too Large'};
+ assert.equal(await page.evaluate(()=>rpc('listElectricityOffices').then(()=>'ok',e=>e.message)),'ข้อมูลที่ส่งใหญ่เกิน 4 MB กรุณาลดจำนวนรูปแล้วลองใหม่');
+ assert.deepEqual(errors,[]);await context.close();
+ console.log('PASS web: app talks to /api/rpc, Google gate signs in without reloading or losing typed data, AUTH_REQUIRED and 413 behave');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
