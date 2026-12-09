@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+process.env.SESSION_SECRET='test-session-secret-0123456789abcd';
+process.env.BRIDGE_SECRET='test-bridge-secret-0123456789abcd';
+process.env.APPS_SCRIPT_BRIDGE_URL='https://script.google.com/macros/s/X/exec';
+process.env.GOOGLE_CLIENT_ID='client.apps.googleusercontent.com';
+const {signSession,readSession}=await import('../api/lib/session.js');
+const {signBridge}=await import('../api/lib/bridge.js');
+const {makeGoogleHandler}=await import('../api/auth/google.js');
+const {makeRpcHandler}=await import('../api/rpc.js');
+const config=(await import('../api/config.js')).default;
+function res(){const r={statusCode:200,headers:{},body:undefined,status(c){this.statusCode=c;return this;},setHeader(k,v){this.headers[k.toLowerCase()]=v;},json(b){this.body=b;return this;}};return r;}
+const req=(body,cookie='',len)=>({method:'POST',headers:{cookie,'content-length':String(len??JSON.stringify(body).length)},body});
+
+test('the Node signer matches the Apps Script signer fixture',()=>{
+  assert.equal(signBridge({ts:1765267200000,email:'a@x.com',method:'listPatrol',args:['tok',{a:'ก'}]}),'2fe6383887b3148a297ab6cfba74cafd7d58bee7c17bc4f4d23741ac6743ff1c');
+});
+test('sessions round-trip, expire and reject tampering',()=>{
+  const now=Date.now(),t=signSession('a@x.com',now);
+  assert.deepEqual(readSession('x=1; mp_google='+t,now),{email:'a@x.com'});
+  assert.equal(readSession('mp_google='+t,now+31*864e5),null);
+  assert.equal(readSession('mp_google='+t.replace(/.$/,c=>c==='a'?'b':'a'),now),null);
+  assert.equal(readSession('',now),null);
+});
+test('Google sign-in sets a 30-day secure cookie only for verified emails',async()=>{
+  const ok=makeGoogleHandler({verify:async(t)=>t==='good'?{email:'A@x.com',email_verified:true}:t==='unverified'?{email:'a@x.com',email_verified:false}:Promise.reject(new Error('bad'))});
+  let r=res();await ok(req({credential:'good'}),r);
+  assert.equal(r.statusCode,200);assert.deepEqual(r.body,{email:'a@x.com'});
+  for(const part of ['mp_google=','HttpOnly','Secure','SameSite=Lax','Max-Age=2592000','Path=/'])assert.ok(r.headers['set-cookie'].includes(part),part);
+  for(const c of ['unverified','bad',undefined]){r=res();await ok(req({credential:c}),r);assert.equal(r.statusCode,401);assert.equal(r.headers['set-cookie'],undefined);}
+});
+test('rpc needs a valid Google session',async()=>{
+  const h=makeRpcHandler({fetch:async()=>{throw new Error('should not call');}});
+  let r=res();await h(req({method:'getLoginInfo',args:[]}),r);assert.equal(r.statusCode,401);assert.deepEqual(r.body,{ok:false,error:'GOOGLE_SIGNIN_REQUIRED'});
+  r=res();await h(req({method:'getLoginInfo',args:[]},'mp_google='+signSession('a@x.com').slice(0,-2)+'00'),r);assert.equal(r.statusCode,401);
+});
+test('rpc forwards a signed call and renews the cookie',async()=>{
+  let sent;const h=makeRpcHandler({fetch:async(url,init)=>{sent={url,init};return new Response(JSON.stringify({ok:true,result:{email:'a@x.com'}}),{headers:{'content-type':'application/json; charset=utf-8'}});}});
+  const r=res();await h(req({method:'listPatrol',args:['tok']},'mp_google='+signSession('a@x.com')),r);
+  assert.equal(r.statusCode,200);assert.deepEqual(r.body,{ok:true,result:{email:'a@x.com'}});
+  assert.equal(sent.url,process.env.APPS_SCRIPT_BRIDGE_URL);assert.equal(sent.init.method,'POST');
+  const b=JSON.parse(sent.init.body);assert.equal(b.email,'a@x.com');assert.equal(b.method,'listPatrol');assert.deepEqual(b.args,['tok']);assert.equal(b.sig,signBridge(b));assert.ok(Math.abs(Date.now()-b.ts)<5000);
+  assert.ok(r.headers['set-cookie'].includes('Max-Age=2592000'));
+});
+test('rpc refuses oversized bodies with a Thai message',async()=>{
+  const h=makeRpcHandler({fetch:async()=>{throw new Error('should not call');}});
+  const r=res();await h(req({method:'saveInspection',args:[]},'mp_google='+signSession('a@x.com'),4000001),r);
+  assert.equal(r.statusCode,413);assert.deepEqual(r.body,{ok:false,error:'ข้อมูลที่ส่งใหญ่เกิน 4 MB กรุณาลดจำนวนรูปแล้วลองใหม่'});
+});
+test('rpc explains a non-JSON Apps Script reply',async()=>{
+  for(const fetch of [async()=>new Response('<html>Error</html>',{headers:{'content-type':'text/html'}}),async()=>{throw new Error('network');}]){
+    const r=res();await makeRpcHandler({fetch})(req({method:'listPatrol',args:[]},'mp_google='+signSession('a@x.com')),r);
+    assert.equal(r.statusCode,200);assert.deepEqual(r.body,{ok:false,error:'เซิร์ฟเวอร์ Apps Script ตอบผิดรูปแบบ กรุณาลองใหม่'});
+  }
+});
+test('rpc rejects a malformed body',async()=>{
+  const r=res();await makeRpcHandler({fetch:async()=>{throw new Error('x');}})(req({method:5,args:'x'},'mp_google='+signSession('a@x.com')),r);
+  assert.equal(r.statusCode,400);
+});
+test('config exposes only the public client id',async()=>{
+  const r=res();await config({method:'GET',headers:{}},r);assert.deepEqual(r.body,{googleClientId:'client.apps.googleusercontent.com'});
+});
