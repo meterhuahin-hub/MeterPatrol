@@ -5,7 +5,7 @@ const sign=(ts,email,method,args)=>crypto.createHmac('sha256',SECRET).update(ts+
 function setup(secret=SECRET){const props={BRIDGE_SECRET:secret,ALLOWED_EMAILS:'a@x.com,b@x.com',LOGIN_BOOTSTRAP_EMAIL:'a@x.com'};const c=vm.createContext({console,JSON,
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]??null,getProperties:()=>({...props})})},
  Session:{getActiveUser:()=>({getEmail:()=>'owner@x.com'})},
- Utilities:{Charset:{UTF_8:'utf8'},computeHmacSha256Signature:(v,k)=>[...crypto.createHmac('sha256',k).update(v).digest()].map(b=>b>127?b-256:b)},
+ Utilities:{Charset:{UTF_8:'utf8'},DigestAlgorithm:{SHA_256:'sha256'},computeDigest:(a,v)=>[...crypto.createHash('sha256').update(v).digest()].map(b=>b>127?b-256:b),computeHmacSha256Signature:(v,k)=>[...crypto.createHmac('sha256',k).update(v).digest()].map(b=>b>127?b-256:b)},
  ContentService:{MimeType:{JSON:'json'},createTextOutput:t=>({text:t,setMimeType(){return this;}})}});
  for(const f of files)vm.runInContext(f,c);return c;}
 const call=(c,body)=>JSON.parse(c.doPost({postData:{contents:JSON.stringify(body)}}).text);
@@ -18,6 +18,7 @@ assert.equal(c.BRIDGE_EMAIL_,null,'the bridge email is cleared after the call');
 r=call(setup(' '+SECRET+'\n'),req('getLoginInfo',[]));assert.equal(r.ok,true,JSON.stringify(r));
 // Tampered args, an old timestamp, missing secret fields.
 const t=req('getLoginInfo',[]);t.args=['x'];r=call(c,t);assert.equal(r.ok,false);assert.match(r.error,/ลายเซ็น/);
+const tag=crypto.createHash('sha256').update('meterpatrol-bridge:'+SECRET).digest('hex').slice(0,8);assert.ok(r.error.includes('กุญแจ Apps Script '+tag+' ยาว '+SECRET.length),r.error);assert.ok(!r.error.includes(SECRET),'the secret itself is never shown');
 r=call(c,req('getLoginInfo',[],'a@x.com',Date.now()-121000));assert.equal(r.ok,false);assert.match(r.error,/หมดอายุ/);
 r=call(c,{method:'getLoginInfo',args:[]});assert.equal(r.ok,false);assert.match(r.error,/ลายเซ็น/);
 // Only app RPC functions may be called.

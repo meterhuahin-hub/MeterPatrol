@@ -58,6 +58,13 @@ test('rpc explains a non-JSON Apps Script reply',async()=>{
     assert.equal(r.statusCode,200);assert.deepEqual(r.body,{ok:false,error:'เซิร์ฟเวอร์ Apps Script ตอบผิดรูปแบบ กรุณาลองใหม่'});
   }
 });
+test('a signature refusal names both key tags so mismatched secrets are visible',async()=>{
+  const h=makeRpcHandler({fetch:async()=>new Response(JSON.stringify({ok:false,error:'ลายเซ็นคำขอไม่ถูกต้อง (กุญแจ Apps Script 00000000 ยาว 64)'}),{headers:{'content-type':'application/json'}})});
+  const r=res();await h(req({method:'getLoginInfo',args:[]},'mp_google='+signSession('a@x.com')),r);
+  const tag=crypto.createHash('sha256').update('meterpatrol-bridge:'+process.env.BRIDGE_SECRET).digest('hex').slice(0,8);
+  assert.equal(r.body.error,'ลายเซ็นคำขอไม่ถูกต้อง (กุญแจ Apps Script 00000000 ยาว 64) (กุญแจ Vercel '+tag+' ยาว '+process.env.BRIDGE_SECRET.length+')');
+  assert.ok(!r.body.error.includes(process.env.BRIDGE_SECRET));
+});
 test('rpc rejects a malformed body',async()=>{
   const r=res();await makeRpcHandler({fetch:async()=>{throw new Error('x');}})(req({method:5,args:'x'},'mp_google='+signSession('a@x.com')),r);
   assert.equal(r.statusCode,400);
