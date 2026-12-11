@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 // Must match bridgeSignature_ in patrol-google/Bridge.gs.
 export function signBridge({ts,email,method,args}){
-  const s=process.env.BRIDGE_SECRET||'';if(s.length<16)throw new Error('BRIDGE_SECRET is not set');
+  const s=String(process.env.BRIDGE_SECRET||'').trim();if(s.length<16)throw new Error('BRIDGE_SECRET is not set');
   return crypto.createHmac('sha256',s).update(ts+'\n'+email+'\n'+method+'\n'+JSON.stringify(args)).digest('hex');
 }
 export const BAD_REPLY='เซิร์ฟเวอร์ Apps Script ตอบผิดรูปแบบ กรุณาลองใหม่';

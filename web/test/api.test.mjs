@@ -16,6 +16,10 @@ const req=(body,cookie='',len)=>({method:'POST',headers:{cookie,'content-length'
 test('the Node signer matches the Apps Script signer fixture',()=>{
   assert.equal(signBridge({ts:1765267200000,email:'a@x.com',method:'listPatrol',args:['tok',{a:'ก'}]}),'2fe6383887b3148a297ab6cfba74cafd7d58bee7c17bc4f4d23741ac6743ff1c');
 });
+test('a bridge secret pasted with spaces or a line break signs the same',()=>{
+  const b={ts:1765267200000,email:'a@x.com',method:'listPatrol',args:['tok',{a:'ก'}]},clean=signBridge(b),saved=process.env.BRIDGE_SECRET;process.env.BRIDGE_SECRET=' '+saved+'\r\n';
+  try{assert.equal(signBridge(b),clean);}finally{process.env.BRIDGE_SECRET=saved;}
+});
 test('sessions round-trip, expire and reject tampering',()=>{
   const now=Date.now(),t=signSession('a@x.com',now);
   assert.deepEqual(readSession('x=1; mp_google='+t,now),{email:'a@x.com'});

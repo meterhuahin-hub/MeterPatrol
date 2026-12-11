@@ -2,7 +2,7 @@ const fs=require('fs'),vm=require('vm'),crypto=require('crypto'),assert=require(
 const files=['Code.gs','Auth.gs','Bridge.gs'].map(f=>fs.readFileSync(__dirname+'/'+f,'utf8'));
 const SECRET='test-bridge-secret-0123456789abcd';
 const sign=(ts,email,method,args)=>crypto.createHmac('sha256',SECRET).update(ts+'\n'+email+'\n'+method+'\n'+JSON.stringify(args)).digest('hex');
-function setup(){const props={BRIDGE_SECRET:SECRET,ALLOWED_EMAILS:'a@x.com,b@x.com',LOGIN_BOOTSTRAP_EMAIL:'a@x.com'};const c=vm.createContext({console,JSON,
+function setup(secret=SECRET){const props={BRIDGE_SECRET:secret,ALLOWED_EMAILS:'a@x.com,b@x.com',LOGIN_BOOTSTRAP_EMAIL:'a@x.com'};const c=vm.createContext({console,JSON,
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]??null,getProperties:()=>({...props})})},
  Session:{getActiveUser:()=>({getEmail:()=>'owner@x.com'})},
  Utilities:{Charset:{UTF_8:'utf8'},computeHmacSha256Signature:(v,k)=>[...crypto.createHmac('sha256',k).update(v).digest()].map(b=>b>127?b-256:b)},
@@ -14,6 +14,8 @@ let c=setup();
 // A correctly signed call runs the named function as that Google user.
 let r=call(c,req('getLoginInfo',[]));assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.result.email,'a@x.com');
 assert.equal(c.BRIDGE_EMAIL_,null,'the bridge email is cleared after the call');
+// A secret saved with stray spaces or a line break still matches.
+r=call(setup(' '+SECRET+'\n'),req('getLoginInfo',[]));assert.equal(r.ok,true,JSON.stringify(r));
 // Tampered args, an old timestamp, missing secret fields.
 const t=req('getLoginInfo',[]);t.args=['x'];r=call(c,t);assert.equal(r.ok,false);assert.match(r.error,/ลายเซ็น/);
 r=call(c,req('getLoginInfo',[],'a@x.com',Date.now()-121000));assert.equal(r.ok,false);assert.match(r.error,/หมดอายุ/);

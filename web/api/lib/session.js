@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 export const SESSION_COOKIE='mp_google';
 export const SESSION_MAX_AGE_S=30*24*60*60;
-const secret=()=>{const s=process.env.SESSION_SECRET||'';if(s.length<16)throw new Error('SESSION_SECRET is not set');return s;};
+const secret=()=>{const s=String(process.env.SESSION_SECRET||'').trim();if(s.length<16)throw new Error('SESSION_SECRET is not set');return s;};
 const mac=(data)=>crypto.createHmac('sha256',secret()).update(data).digest('base64url');
 export function signSession(email,now=Date.now()){const data=Buffer.from(JSON.stringify({e:String(email).trim().toLowerCase(),x:now+SESSION_MAX_AGE_S*1000})).toString('base64url');return data+'.'+mac(data);}
 export function readSession(cookieHeader,now=Date.now()){
