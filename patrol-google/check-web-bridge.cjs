@@ -1,11 +1,12 @@
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{chromium,devices}=require('playwright');
-(async()=>{const {buildHtml}=await import(path.join(__dirname,'../web/build.mjs'));const html=buildHtml(),gate=fs.readFileSync(path.join(__dirname,'../web/src/google-gate.js'),'utf8');
-assert.ok(html.indexOf('window.MP_WEB=true')<html.indexOf('function rpc('),'web flag is set before the app script');
+(async()=>{const {buildSite}=await import(path.join(__dirname,'../web/build.mjs'));const out=fs.mkdtempSync(path.join(require('os').tmpdir(),'mp-web-')),{html,assets}=buildSite(out),gate=fs.readFileSync(path.join(__dirname,'../web/src/google-gate.js'),'utf8');
+assert.ok(html.indexOf('window.MP_WEB=true')<html.indexOf('<script src="/assets/app.'),'web flag is set before the app script');
 const browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium'});try{
  const context=await browser.newContext(devices['iPhone 13']),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const state={signedIn:false,calls:[],authPosts:[],next:{},configFails:0};
  const user={di:'a1',name:'Test',position:'Admin',role:'admin',active:true,workTypes:['wbs','patrol'],electricityOffice:'กฟส.หห.'};
  await context.route('https://web.test/',r=>r.fulfill({contentType:'text/html',body:html}));
+ await context.route(/^https:\/\/web\.test\/assets\//,r=>{const file=path.join(out,new URL(r.request().url()).pathname);fs.existsSync(file)?r.fulfill({contentType:'text/javascript',body:fs.readFileSync(file,'utf8')}):r.fulfill({status:404,body:''});});
  await context.route('https://web.test/google-gate.js',r=>r.fulfill({contentType:'text/javascript',body:gate}));
  await context.route(/tile\.openstreetmap/,r=>r.abort());
  await context.route('https://web.test/api/config',r=>state.configFails-->0?r.fulfill({status:500,body:'x'}):r.fulfill({contentType:'application/json',body:JSON.stringify({googleClientId:'cid'})}));

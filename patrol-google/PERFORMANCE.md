@@ -41,3 +41,22 @@ The memory cache is limited to eight sets and approximately 16 MiB of image-stri
 Validation: all `test*.cjs` scripts, `check-history-pagination.cjs`, `check-history-photos.cjs`, `check-photo-capacity.cjs` and `check-photo-loading.cjs`. These use local browser fixtures and simulated Google APIs, not a live deployment.
 
 For this photo-capacity update, replace `Index.html` and publish a new version of the existing deployment; no APK rebuild or Sheet migration is needed. Server-side row pagination, archive workflows and a storage-provider migration are not part of this update.
+
+# Web (Vercel) first load — 12 December 2026
+
+Following a 5-step speed checklist (measure on mobile first, cache, images, load order, CLS/console):
+
+- `web/build.mjs` moves Leaflet, MarkerCluster and the app script out of `index.html` into content-hashed files under `/assets/`, loaded with `defer` in their original order. `vercel.json` caches `/assets/*` for a year (`immutable`); `index.html` keeps Vercel's default revalidation, so a new build is picked up at once.
+- The ZXing barcode decoder (336 KB) is no longer loaded at start. `loadPeaBarcodeLibrary()` loads it from `window.MP_ZXING_SRC` the first time the scanner opens; the Apps Script page is unchanged (falls back to the old path).
+- `google-gate.js` is deferred so it no longer blocks first paint.
+
+Lighthouse mobile (simulated Slow 4G, local build, not signed in so the Google gate is the largest paint):
+
+| | Score | FCP | LCP | TBT | Transfer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before | 84 | 2.4 s | 2.8 s | 350 ms | 305 KiB |
+| After (3 runs) | 89–96 | 1.0 s | 2.6–3.1 s | 140–230 ms | 208 KiB |
+
+Repeat visits now reuse the cached scripts, so only the ~40 KiB compressed page is downloaded again. Data calls (`/api/rpc` → Apps Script) were not measured here; they need the live deployment.
+
+Checks: `web/test/build.test.mjs`, `check-web-bridge.cjs` (now on the split build), `check-web-barcode-lazy.cjs`.
