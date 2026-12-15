@@ -59,3 +59,23 @@
 ## มิเตอร์หลายเครื่องที่เสา WBS เดียวกัน
 
 รองรับเลือกเครื่อง 1–8 บันทึกต่อเครื่องและกลับแผนที่ รวมกลุ่มตามจุดเสาในภาพ ดู [วิธีใช้ การจัดเก็บ และขั้นตอนอัปเดตทั้ง Vercel/Apps Script bridge](../docs/features/wbs-same-pole-meters.md)
+
+### วินิจฉัย “Apps Script ตอบผิดรูปแบบ”
+
+Vercel แสดงรหัสแยกสาเหตุ โดยไม่ส่งเนื้อหาหน้าข้อผิดพลาดหรือกุญแจออกมา:
+
+| รหัส | สิ่งที่ต้องตรวจ |
+|---|---|
+| `BRIDGE_CONFIG_URL` | APPS_SCRIPT_BRIDGE_URL ต้องเป็น HTTPS ของ script.google.com ลงท้าย /exec แล้ว Redeploy |
+| `BRIDGE_CONFIG_SECRET` | ตั้ง BRIDGE_SECRET ใน Vercel แล้ว Redeploy ไม่เปิดเผยค่าในแชท |
+| `BRIDGE_URL` | URL ของ Deployment ที่ใช้งานจริง (HTTP 404/410) |
+| `BRIDGE_ACCESS` / `BRIDGE_GOOGLE_LOGIN` | สะพานต้องตั้ง “ฉัน” และ “ทุกคน” และไม่ส่งต่อไปหน้าเข้าสู่ระบบ Google |
+| `BRIDGE_NO_DOPOST` | ตรวจ Bridge.gs/doPost และเวอร์ชันใหม่ของ Deployment สะพาน |
+| `BRIDGE_AUTHORIZATION` | เจ้าของโปรเจกต์ตรวจการอนุญาตและหน้า Executions |
+| `BRIDGE_BUSY` | HTTP 429: รอแล้วลองใหม่ |
+| `BRIDGE_UPSTREAM` | HTTP 5xx: ตรวจหน้า Executions และบริการ Google |
+| `BRIDGE_HTML` | Google ส่งหน้าข้อผิดพลาด: ตรวจ Executions ณ เวลาที่ลองเปิด และไฟล์ GS ครบถ้วน |
+| `BRIDGE_JSON` / `BRIDGE_FORMAT` | ตรวจว่าเป็นสะพาน MeterPatrol และคำตอบ JSON ไม่ขาด/ผิด schema |
+| `BRIDGE_NETWORK` | Vercel ติดต่อ Apps Script ไม่สำเร็จหรือการเชื่อมต่อขาด |
+
+ช่องว่าง/บรรทัดใหม่หัวท้าย URL ถูกตัดออก และยอมรับ JSON ที่ถูกต้องแม้เป็น text/plain ไม่ส่ง raw HTML, ข้อยกเว้นภายใน, เนื้อหาคำขอ หรือกุญแจออกมากับข้อความวินิจฉัย และไม่ retry การเขียนอัตโนมัติ รอบนี้ Deploy เฉพาะ **Vercel** ไม่ต้องวาง api/lib/bridge.js ลง Apps Script

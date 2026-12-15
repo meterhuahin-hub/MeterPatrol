@@ -52,10 +52,10 @@ test('rpc refuses oversized bodies with a Thai message',async()=>{
   const r=res();await h(req({method:'saveInspection',args:[]},'mp_google='+signSession('a@x.com'),4000001),r);
   assert.equal(r.statusCode,413);assert.deepEqual(r.body,{ok:false,error:'ข้อมูลที่ส่งใหญ่เกิน 4 MB กรุณาลดจำนวนรูปแล้วลองใหม่'});
 });
-test('rpc explains a non-JSON Apps Script reply',async()=>{
-  for(const fetch of [async()=>new Response('<html>Error</html>',{headers:{'content-type':'text/html'}}),async()=>{throw new Error('network');}]){
-    const r=res();await makeRpcHandler({fetch})(req({method:'listPatrol',args:[]},'mp_google='+signSession('a@x.com')),r);
-    assert.equal(r.statusCode,200);assert.deepEqual(r.body,{ok:false,error:'เซิร์ฟเวอร์ Apps Script ตอบผิดรูปแบบ กรุณาลองใหม่'});
+test('rpc distinguishes an HTML error from a network failure without exposing the response',async()=>{
+  for(const [fetch,code] of [[async()=>new Response('<html>private error detail</html>',{headers:{'content-type':'text/html'}}),'BRIDGE_HTML'],[async()=>{throw new Error('private network detail');},'BRIDGE_NETWORK']]){
+    const r=res();await makeRpcHandler({fetch})(req({method:'getLoginInfo',args:[]},'mp_google='+signSession('a@x.com')),r);
+    assert.equal(r.statusCode,200);assert.equal(r.body.ok,false);assert.ok(r.body.error.startsWith('['+code+']'));assert.ok(!r.body.error.includes('private'));
   }
 });
 test('a signature refusal names both key tags so mismatched secrets are visible',async()=>{
@@ -91,4 +91,16 @@ test('replies too large for Vercel come back as a named error instead of failing
 test('the bridge request declares UTF-8 so Thai arguments keep their signature',async()=>{
   let sent;await makeRpcHandler({fetch:async(u,i)=>{sent=i;return new Response('{"ok":true,"result":1}',{headers:{'content-type':'application/json'}});}})(req({method:'listPatrol',args:['ก']},'mp_google='+signSession('a@x.com')),res());
   assert.equal(sent.headers['content-type'],'application/json; charset=utf-8');
+});
+
+test('bridge configuration is checked before sending signed data',async()=>{
+ const saved=process.env.APPS_SCRIPT_BRIDGE_URL,secret=process.env.BRIDGE_SECRET;let requests=0;const fetch=async()=>{requests++;throw Error('must not call');};
+ try{for(const url of ['', 'https://api.example.com','https://script.google.com/macros/s/X/dev','http://script.google.com/macros/s/X/exec','https://not-google.test/macros/s/X/exec']){process.env.APPS_SCRIPT_BRIDGE_URL=url;const r=res();await makeRpcHandler({fetch})(req({method:'getLoginInfo',args:[]},'mp_google='+signSession('a@x.com')),r);assert.match(r.body.error,/BRIDGE_CONFIG_URL/);}process.env.APPS_SCRIPT_BRIDGE_URL=saved;delete process.env.BRIDGE_SECRET;const r=res();await makeRpcHandler({fetch})(req({method:'getLoginInfo',args:[]},'mp_google='+signSession('a@x.com')),r);assert.match(r.body.error,/BRIDGE_CONFIG_SECRET/);assert.equal(requests,0);}finally{process.env.APPS_SCRIPT_BRIDGE_URL=saved;process.env.BRIDGE_SECRET=secret;}
+});
+test('bridge trims a pasted URL and accepts a valid JSON body with a plain-text MIME type',async()=>{
+ const saved=process.env.APPS_SCRIPT_BRIDGE_URL;try{process.env.APPS_SCRIPT_BRIDGE_URL=' '+saved+'\r\n';const r=res();await makeRpcHandler({fetch:async url=>{assert.equal(url,saved);return new Response('{"ok":true,"result":{"email":"a@x.com"}}',{headers:{'content-type':'text/plain'}});}})(req({method:'getLoginInfo',args:[]},'mp_google='+signSession('a@x.com')),r);assert.deepEqual(r.body,{ok:true,result:{email:'a@x.com'}});}finally{process.env.APPS_SCRIPT_BRIDGE_URL=saved;}
+});
+test('bridge gives safe actionable diagnostics for upstream failures without retrying a write',async()=>{
+ const cases=[['BRIDGE_ACCESS',()=>new Response('private',{status:403})],['BRIDGE_URL',()=>new Response('private',{status:404})],['BRIDGE_BUSY',()=>new Response('private',{status:429})],['BRIDGE_UPSTREAM',()=>new Response('private',{status:503})],['BRIDGE_NO_DOPOST',()=>new Response('<html>Script function not found: doPost SECRET</html>',{headers:{'content-type':'text/html'}})],['BRIDGE_GOOGLE_LOGIN',()=>{const r=new Response('<html>private</html>',{headers:{'content-type':'text/html'}});Object.defineProperty(r,'url',{value:'https://accounts.google.com/ServiceLogin'});return r;}],['BRIDGE_AUTHORIZATION',()=>new Response('<html>Authorization is required SECRET</html>',{headers:{'content-type':'text/html'}})],['BRIDGE_JSON',()=>new Response('{broken SECRET',{headers:{'content-type':'application/json'}})],['BRIDGE_FORMAT',()=>new Response('{"other":"SECRET"}',{headers:{'content-type':'application/json'}})]];
+ for(const [code,response] of cases){let calls=0;const r=res();await makeRpcHandler({fetch:async()=>{calls++;return response();}})(req({method:'savePatrol',args:['private-job']},'mp_google='+signSession('a@x.com')),r);assert.equal(calls,1);assert.equal(r.body.ok,false);assert.ok(r.body.error.startsWith('['+code+']'),r.body.error);assert.ok(!r.body.error.includes('SECRET'));assert.ok(!r.body.error.includes('private'));assert.ok(!r.body.error.includes(process.env.BRIDGE_SECRET));}
 });
