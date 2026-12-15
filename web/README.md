@@ -55,3 +55,7 @@
 - `npm install && npm test` (ใน `web/`) ทดสอบ API
 - `node build.mjs` สร้าง `public/` จาก `../patrol-google` (Vercel รันให้ตอน deploy)
 - `node ../patrol-google/test-bridge.cjs` และ `check-web-bridge.cjs` ทดสอบสะพานและหน้าแอป
+
+## มิเตอร์หลายเครื่องที่เสา WBS เดียวกัน
+
+รองรับเลือกเครื่อง 1–8 บันทึกต่อเครื่องและกลับแผนที่ รวมกลุ่มตามจุดเสาในภาพ ดู [วิธีใช้ การจัดเก็บ และขั้นตอนอัปเดตทั้ง Vercel/Apps Script bridge](../docs/features/wbs-same-pole-meters.md)
