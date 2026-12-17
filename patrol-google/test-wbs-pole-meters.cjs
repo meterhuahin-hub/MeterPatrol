@@ -27,6 +27,18 @@ const moves=[one,two].map(r=>({recordId:r.id,expectedGroup:r.wbsPoleGroup,expect
 // Pre-existing ungrouped WBS meters on the same saved point are adopted, never duplicated.
 c.savePatrol({...base,wbsPoleRef:undefined,pole:'E',pea:'00004',machine:'เครื่องที่ 5'},'legacy-wbs-meter-12345');
 const adopted=c.savePatrol({...base,pole:'E',pea:'00005',machine:'เครื่องที่ 2',wbsPoleRef:{...ref,pointId:'point-e-12345'}},'wbs-adopt-legacy-12345');assert.equal(c.listPatrol().find(r=>r.id==='legacy-wbs-meter-12345').wbsPoleGroup,adopted.wbsPoleGroup);
+const eaves={...base,poleSize:'เมนชายคา',room:'01'};
+for(let n=1;n<=35;n++)for(const m of [1,2])c.savePatrol({...eaves,room:String(n),machine:'เครื่องที่ '+m},'eaves-meter-test-'+n+'-'+m);
+assert.throws(()=>c.savePatrol({...eaves,room:'001'},'eaves-room-duplicate'),/บันทึกในเสานี้แล้ว/);
+assert.throws(()=>c.savePatrol({...eaves,machine:'เครื่องที่ 3'},'eaves-invalid-machine'),/เครื่องที่ 1/);
+assert.throws(()=>c.savePatrol({...eaves,poleSize:'เสา 8-9'},'eaves-invalid-pole'),/เมนชายคา/);
+const roomJobs=c.listPatrol().filter(r=>r.room);
+assert.equal(roomJobs.length,70);assert.equal(new Set(roomJobs.map(r=>r.wbsPoleGroup)).size,1);
+const originalRoom=roomJobs[0];
+assert.throws(()=>c.updatePatrol(originalRoom.id,{...originalRoom,room:'01'},originalRoom),/บันทึกในเสานี้แล้ว/);
+c.updatePatrol(originalRoom.id,{...originalRoom,room:'ร้านค้า 1'},originalRoom);
+assert.equal(c.listPatrol().find(r=>r.id===originalRoom.id).room,'ร้านค้า 1');
+assert.throws(()=>c.updatePatrol(originalRoom.id,{...originalRoom,room:'A1'},originalRoom),/เปลี่ยนแปลง/);
 // A stable point ID remains linked if a map editor renames the point and retains its alias.
 mapLabel='D1';one=c.listPatrol().find(r=>r.id===first.id);c.updatePatrol(one.id,{...one,note:'ตรวจเสาเดิม'},one);assert.equal(c.listPatrol().find(r=>r.id===first.id).wbsPoleGroup,first.wbsPoleGroup);
 c.accountSession_=()=>({role:'contractor'});assert.throws(()=>c.savePatrol(base,'contractor-wbs-denied-12345'),/สิทธิ์ผู้รับจ้าง/);

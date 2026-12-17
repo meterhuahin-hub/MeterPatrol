@@ -29,5 +29,49 @@ let jobs=c.listPatrol();assert.equal(new Set(jobs.map(r=>r.wbsPoleGroup)).size,1
 await page.getByRole('button',{name:'D • 2 งาน',exact:true}).tap();await page.locator('#fieldMapSelectPole').click();await page.waitForFunction(()=>document.getElementById('surveyEntryDialog').open);assert.equal(await page.inputValue('#machine'),'เครื่องที่ 2');await page.locator('#patrolMachineChoices [data-machine="เครื่องที่ 1"]').click();await page.waitForFunction(()=>Boolean(editingRecord));assert.equal(await page.inputValue('#pea'),'000111');assert.equal(await page.inputValue('#machine'),'เครื่องที่ 1');
 await page.evaluate(()=>{closeSurveyEntryPopup();closeFieldSurveyMap();navigate('contractor');openContractJob(records[0].id);});assert.equal(await page.locator('#contractPoleGroup .poleMember').count(),2);assert.match(await page.locator('#contractPoleGroup .poleMember').first().textContent(),/เครื่องที่ 1/);assert.equal(await page.evaluate(()=>contractLayer.getVisibleParent(contractLayer.getLayers()[0])===contractLayer.getVisibleParent(contractLayer.getLayers()[1])),true,'work map has a single explicit group');
 await page.evaluate(()=>{navigate('inspector');openInspectJob(records[0].id);stageWorkCoordinates(records[0],{lat:12.6,lng:99.9},true);});assert.equal(await page.evaluate(()=>workCoordinateDrafts.size),2);assert.equal(await page.locator('#inspectPoleGroup .poleMember').count(),2);
-await page.reload();await page.waitForFunction(()=>connected&&records.length===2);assert.deepEqual(await page.evaluate(()=>orderPatrolGroupRecords(records).map(r=>r.machine)),['เครื่องที่ 1','เครื่องที่ 5']);supportsWbs=false;await page.evaluate(async()=>{navigate('survey');await loadSurveyMapChoices();restoreSurveyScope('2027','WBS-A','TR-X');await openFieldSurveyMap();});await page.getByRole('button',{name:'D • 2 งาน',exact:true}).tap();await page.locator('#fieldMapSelectPole').click();await page.waitForFunction(()=>document.getElementById('surveyEntryDialog').open);assert.equal(await page.locator('#saveWbsNext').isHidden(),true,'new UI is not enabled against an older backend');assert.deepEqual(errors,[]);assert.ok(calls.some(call=>call.method==='savePatrol'&&call.args[0].wbsPoleRef));console.log('PASS Vercel-built WBS multi-meter form, real server persistence, lost-response retry, shared fields, cleared meter fields/photos/materials, 1→5 selection, edit saved slot, ordered report, contractor/inspector groups, coordinate drafts and reload');await context.close();
+await page.reload();await page.waitForFunction(()=>connected&&records.length===2);assert.deepEqual(await page.evaluate(()=>orderPatrolGroupRecords(records).map(r=>r.machine)),['เครื่องที่ 1','เครื่องที่ 5']);
+await page.evaluate(async()=>{navigate('survey');await loadSurveyMapChoices();restoreSurveyScope('2027','WBS-A','TR-X');await openFieldSurveyMap();});
+await page.getByRole('button',{name:'E • 0 งาน',exact:true}).tap();
+await page.selectOption('#poleSize','เมนชายคา');
+assert.equal(await page.locator('#roomGrid button').count(),5);
+assert.equal(await page.locator('#patrolMachineChoices button:visible').count(),2);
+await page.fill('#latlong','12.5,99.8');
+for(let i=0;i<10;i++){
+ assert.equal(await page.innerText('#roomGrid [aria-pressed=true]'),'0'+(1+Math.floor(i/2)));
+ assert.equal(await page.inputValue('#machine'),'เครื่องที่ '+(1+i%2));
+ await page.fill('#pea','300'+i);await page.selectOption('#phase','15(45) 1 เฟส');await page.selectOption('#jobType','ปรับปรุง');
+ assert.equal(await page.inputValue(i%2?'[data-key=wood_60]':'[data-key=wood_20]'),'1');
+ await page.click('#saveWbsNext');await page.waitForFunction(n=>!surveySaving&&records.length===n,i+3,{timeout:4000});
+}
+assert.equal(await page.locator('#roomGrid button').count(),10);
+await page.locator('#wbsRooms .roomActions button').first().click();
+assert.equal(await page.locator('#roomGrid button').count(),15);
+
+await page.locator('#roomGrid button').filter({hasText:/^12$/}).click();
+assert.equal(await page.innerText('#roomGrid [aria-pressed=true]'),'12');
+await page.fill('#roomQuery','A1');await page.press('#roomQuery','Enter');
+assert.equal(await page.innerText('#roomGrid [aria-pressed=true]'),'A1');
+assert.equal(await page.evaluate(()=>nextRoomSlot([],'A1',2).room),'A2');
+for(const width of [320,390]){await page.setViewportSize({width,height:844});assert.ok(await page.locator('#surveyEntryDialog').evaluate(d=>d.scrollWidth<=d.clientWidth));}
+await page.fill('#pea','40001');await page.selectOption('#phase','15(45) 1 เฟส');await page.selectOption('#jobType','ปรับปรุง');
+await page.click('#saveBtn');await page.waitForFunction(()=>!surveySaving&&!document.getElementById('surveyEntryDialog').open);
+const rooms=c.listPatrol().filter(r=>r.room);
+assert.equal(rooms.length,11);assert.equal(new Set(rooms.map(r=>r.wbsPoleGroup)).size,1);
+assert.equal(rooms[0].room,'A1');
+await page.reload();await page.waitForFunction(()=>connected&&records.length===13);
+assert.deepEqual(await page.evaluate(()=>orderedReport(records.filter(r=>r.room)).map(r=>r.room)),['01','01','02','02','03','03','04','04','05','05','A1']);
+await page.evaluate(async()=>{navigate('survey');await loadSurveyMapChoices();restoreSurveyScope('2027','WBS-A','TR-X');await openFieldSurveyMap();});
+await page.getByRole('button',{name:'E • 11 งาน',exact:true}).tap();
+await page.click('#fieldMapSelectPole');
+assert.equal(await page.innerText('#roomGrid [aria-pressed=true]'),'06');
+assert.equal(await page.inputValue('#latlong'),'12.5,99.8');
+await page.locator('#roomGrid button').filter({hasText:/^01$/}).click();
+assert.ok(await page.isDisabled('#saveBtn'));
+await page.click('#patrolMachineChoices [data-machine="เครื่องที่ 2"]');
+assert.equal(await page.inputValue('#pea'),'3001');
+await page.evaluate(()=>{closeSurveyEntryPopup();closeFieldSurveyMap();navigate('contractor');openContractJob(records.find(r=>r.room).id);});
+assert.match(await page.innerText('#contractPoleGroup'),/ห้อง A1 • เครื่องที่ 1/);
+await page.evaluate(()=>{navigate('inspector');openInspectJob(records.find(r=>r.room).id);});
+assert.match(await page.innerText('#inspectPoleGroup'),/ห้อง 02 • เครื่องที่ 2/);
+supportsWbs=false;await page.evaluate(async()=>{navigate('survey');await loadSurveyMapChoices();restoreSurveyScope('2027','WBS-A','TR-X');await openFieldSurveyMap();});await page.getByRole('button',{name:'D • 2 งาน',exact:true}).tap();await page.locator('#fieldMapSelectPole').click();await page.waitForFunction(()=>document.getElementById('surveyEntryDialog').open);assert.equal(await page.locator('#saveWbsNext').isHidden(),true,'new UI is not enabled against an older backend');assert.deepEqual(errors,[]);assert.ok(calls.some(call=>call.method==='savePatrol'&&call.args[0].wbsPoleRef));console.log('PASS Vercel-built WBS multi-meter form, real server persistence, lost-response retry, shared fields, cleared meter fields/photos/materials, 1→5 selection, edit saved slot, ordered report, contractor/inspector groups, coordinate drafts, eaves room advancement, custom names, reload and editing');await context.close();
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
